@@ -12,8 +12,11 @@ def create_app(config_class=Config):
     jwt.init_app(app)
     cors.init_app(app)
 
+    from backend.routes.auth import auth_bp
+    from backend.routes.admin import admin_bp
+    
     app.register_blueprint(auth_bp)
-
+    app.register_blueprint(admin_bp)
     with app.app_context():
         db.create_all()
 
