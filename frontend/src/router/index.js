@@ -13,6 +13,15 @@ import CompanyProfile from '../views/CompanyProfile.vue'
 import CompanyDrives from '../views/CompanyDrives.vue'
 import CompanyApplicants from '../views/CompanyApplicants.vue'
 
+import StudentLogin from '../views/StudentLogin.vue'
+import StudentRegister from '../views/StudentRegister.vue'
+import StudentDashboard from '../views/StudentDashboard.vue'
+import StudentProfile from '../views/StudentProfile.vue'
+import StudentDrives from '../views/StudentDrives.vue'
+import StudentDriveDetail from '../views/StudentDriveDetail.vue'
+import StudentApplications from '../views/StudentApplications.vue'
+import StudentHistory from '../views/StudentHistory.vue'
+
 // guard for company-only pages
 function companyGuard(to, from, next) {
   const token = localStorage.getItem('token')
@@ -24,8 +33,19 @@ function companyGuard(to, from, next) {
   }
 }
 
+// guard for student-only pages
+function studentGuard(to, from, next) {
+  const token = localStorage.getItem('token')
+  const role = localStorage.getItem('userRole')
+  if (!token || role !== 'student') {
+    next('/student/login')
+  } else {
+    next()
+  }
+}
+
 const routes = [
-  // Admin routes (unchanged)
+  // Admin routes
   { path: '/admin/login', name: 'AdminLogin', component: AdminLogin },
   { path: '/admin/dashboard', name: 'AdminDashboard', component: AdminDashboard },
   { path: '/admin/companies', name: 'CompanyApproval', component: CompanyApproval },
@@ -41,6 +61,18 @@ const routes = [
   { path: '/company/profile', name: 'CompanyProfile', component: CompanyProfile, beforeEnter: companyGuard },
   { path: '/company/drives', name: 'CompanyDrives', component: CompanyDrives, beforeEnter: companyGuard },
   { path: '/company/drives/:driveId/applicants', name: 'CompanyApplicants', component: CompanyApplicants, beforeEnter: companyGuard },
+
+  // Student public routes
+  { path: '/student/login', name: 'StudentLogin', component: StudentLogin },
+  { path: '/student/register', name: 'StudentRegister', component: StudentRegister },
+
+  // Student protected routes
+  { path: '/student/dashboard', name: 'StudentDashboard', component: StudentDashboard, beforeEnter: studentGuard },
+  { path: '/student/profile', name: 'StudentProfile', component: StudentProfile, beforeEnter: studentGuard },
+  { path: '/student/drives', name: 'StudentDrives', component: StudentDrives, beforeEnter: studentGuard },
+  { path: '/student/drives/:driveId', name: 'StudentDriveDetail', component: StudentDriveDetail, beforeEnter: studentGuard },
+  { path: '/student/applications', name: 'StudentApplications', component: StudentApplications, beforeEnter: studentGuard },
+  { path: '/student/history', name: 'StudentHistory', component: StudentHistory, beforeEnter: studentGuard },
 
   // default redirect
   { path: '/', redirect: '/company/login' }

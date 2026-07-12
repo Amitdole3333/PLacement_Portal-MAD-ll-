@@ -9,6 +9,7 @@ class Application(db.Model):
     drive_id = db.Column(db.Integer, db.ForeignKey('placement_drives.id'), nullable=False)
     applied_at = db.Column(db.DateTime, default=datetime.utcnow)
     status = db.Column(db.String(20), default='applied')
+    interview_date = db.Column(db.DateTime, nullable=True)  # set by company when shortlisting
     
     student = db.relationship('Student', backref=db.backref('applications', lazy=True))
     drive = db.relationship('PlacementDrive', backref=db.backref('applications', lazy=True))

@@ -15,10 +15,12 @@ def create_app(config_class=Config):
     from backend.routes.auth import auth_bp
     from backend.routes.admin import admin_bp
     from backend.routes.company import company_bp
+    from backend.routes.student import student_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(company_bp)
+    app.register_blueprint(student_bp)
     with app.app_context():
         db.create_all()
 

@@ -3,6 +3,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from backend.models import Company, PlacementDrive, Application, Student, User
 from backend.extensions import db
 from datetime import datetime
+import functools
 
 company_bp = Blueprint('company', __name__, url_prefix='/api/company')
 
@@ -11,12 +12,12 @@ company_bp = Blueprint('company', __name__, url_prefix='/api/company')
 
 def company_required(fn):
     @jwt_required()
+    @functools.wraps(fn)
     def wrapper(*args, **kwargs):
         current_user = get_jwt_identity()
         if current_user.get('role') != 'company':
             return jsonify({"error": "Unauthorized. Company access only."}), 403
         return fn(*args, **kwargs)
-    wrapper.__name__ = fn.__name__
     return wrapper
 
 
@@ -358,5 +359,13 @@ def update_application_status(app_id):
         }), 400
 
     application.status = new_status
+
+    # allow setting interview_date when shortlisting
+    if new_status == 'shortlisted' and data.get('interview_date'):
+        try:
+            application.interview_date = datetime.strptime(data['interview_date'], '%Y-%m-%d')
+        except ValueError:
+            return jsonify({"error": "Invalid interview_date format. Use YYYY-MM-DD"}), 400
+
     db.session.commit()
     return jsonify({"message": f"Application status updated to '{new_status}'"}), 200

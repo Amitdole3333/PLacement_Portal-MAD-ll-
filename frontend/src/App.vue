@@ -33,7 +33,29 @@
             </li>
           </ul>
 
+          <!-- Student nav links -->
+          <ul class="navbar-nav me-auto" v-if="isStudent">
+            <li class="nav-item">
+              <router-link class="nav-link" to="/student/dashboard">Dashboard</router-link>
+            </li>
+            <li class="nav-item">
+              <router-link class="nav-link" to="/student/drives">Drives</router-link>
+            </li>
+            <li class="nav-item">
+              <router-link class="nav-link" to="/student/applications">My Applications</router-link>
+            </li>
+            <li class="nav-item">
+              <router-link class="nav-link" to="/student/history">History</router-link>
+            </li>
+            <li class="nav-item">
+              <router-link class="nav-link" to="/student/profile">Profile</router-link>
+            </li>
+          </ul>
+
           <ul class="navbar-nav ms-auto">
+            <li class="nav-item" v-if="isLoggedIn">
+              <span class="nav-link text-light">{{ userName }}</span>
+            </li>
             <li class="nav-item" v-if="isLoggedIn">
               <button class="btn btn-link nav-link" @click="logout">Logout</button>
             </li>
@@ -42,6 +64,9 @@
             </li>
             <li class="nav-item" v-if="!isLoggedIn">
               <router-link class="nav-link" to="/company/login">Company Login</router-link>
+            </li>
+            <li class="nav-item" v-if="!isLoggedIn">
+              <router-link class="nav-link" to="/student/login">Student Login</router-link>
             </li>
           </ul>
         </div>
@@ -64,6 +89,12 @@ export default {
     },
     isCompany() {
       return localStorage.getItem('userRole') === 'company';
+    },
+    isStudent() {
+      return localStorage.getItem('userRole') === 'student';
+    },
+    userName() {
+      return localStorage.getItem('userName') || '';
     }
   },
   methods: {
@@ -74,6 +105,8 @@ export default {
       localStorage.removeItem('userName');
       if (role === 'company') {
         this.$router.push('/company/login');
+      } else if (role === 'student') {
+        this.$router.push('/student/login');
       } else {
         this.$router.push('/admin/login');
       }
