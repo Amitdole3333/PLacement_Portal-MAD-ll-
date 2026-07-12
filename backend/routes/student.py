@@ -1,15 +1,16 @@
-from flask import Blueprint, jsonify, request
-from flask_jwt_extended import jwt_required, get_jwt_identity
-from backend.models import Student, User, PlacementDrive, Application, Company
-from backend.extensions import db
-from datetime import datetime
 import os
 import functools
+from flask import Blueprint, jsonify, request, send_file
+from flask_jwt_extended import jwt_required, get_jwt_identity
+from backend.models import Student, User, PlacementDrive, Application, Company
+from backend.extensions import db, cache
+from datetime import datetime
 from werkzeug.utils import secure_filename
 
 student_bp = Blueprint('student', __name__, url_prefix='/api/student')
 
 UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'uploads', 'resumes')
+EXPORTS_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'exports')
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx'}
 
 
@@ -159,7 +160,7 @@ def upload_resume():
     if not allowed_file(file.filename):
         return jsonify({"error": "Only PDF, DOC, DOCX files are allowed"}), 400
 
-    # delete old resume if it exists
+    # Delete old resume if it exists
     if student.resume:
         old_path = os.path.join(UPLOAD_FOLDER, student.resume)
         if os.path.exists(old_path):
@@ -175,7 +176,7 @@ def upload_resume():
     return jsonify({"message": "Resume uploaded successfully", "filename": filename}), 200
 
 
-# ---------- view available placement drives ----------
+# ---------- available placement drives (cached 3 minutes) ----------
 
 @student_bp.route('/drives', methods=['GET'])
 @student_required
@@ -186,34 +187,37 @@ def get_available_drives():
 
     now = datetime.utcnow()
 
-    # fetch all approved + open drives whose deadline has not passed
-    drives = PlacementDrive.query.filter(
-        PlacementDrive.status == 'open',
-        PlacementDrive.application_deadline > now
-    ).order_by(PlacementDrive.application_deadline.asc()).all()
-
-    # search and filter from query params
+    # Search / filter params — skip cache if filters are active
     search = request.args.get('search', '').strip().lower()
     filter_branch = request.args.get('branch', '').strip().lower()
     filter_cgpa = request.args.get('min_cgpa', '').strip()
     filter_year = request.args.get('year', '').strip()
 
+    has_filters = any([search, filter_branch, filter_cgpa, filter_year])
+
+    # Use cache only for the base unfiltered list
+    cache_key = 'student_drives'
+    if not has_filters:
+        cached = cache.get(cache_key)
+        if cached:
+            return jsonify(cached), 200
+
+    drives = PlacementDrive.query.filter(
+        PlacementDrive.status == 'open',
+        PlacementDrive.application_deadline > now
+    ).order_by(PlacementDrive.application_deadline.asc()).all()
+
     result = []
     for d in drives:
-        # skip blacklisted companies
         if d.company.is_blacklisted:
             continue
 
-        # apply search filter
-        if search:
-            if search not in d.job_title.lower() and search not in d.company.company_name.lower():
-                continue
+        if search and search not in d.job_title.lower() and search not in d.company.company_name.lower():
+            continue
 
-        # branch filter
         if filter_branch and d.eligible_branch.lower() != filter_branch:
             continue
 
-        # cgpa filter
         if filter_cgpa:
             try:
                 if d.minimum_cgpa < float(filter_cgpa):
@@ -221,7 +225,6 @@ def get_available_drives():
             except ValueError:
                 pass
 
-        # year filter
         if filter_year:
             try:
                 if d.eligible_year != int(filter_year):
@@ -229,12 +232,10 @@ def get_available_drives():
             except ValueError:
                 pass
 
-        # check if student already applied
         already_applied = Application.query.filter_by(
             student_id=student.id, drive_id=d.id
         ).first() is not None
 
-        # check if student is eligible
         is_eligible = (
             student.branch.lower() == d.eligible_branch.lower()
             and student.cgpa >= d.minimum_cgpa
@@ -254,6 +255,9 @@ def get_available_drives():
             "already_applied": already_applied,
             "is_eligible": is_eligible
         })
+
+    if not has_filters:
+        cache.set(cache_key, result, timeout=180)  # cache for 3 minutes
 
     return jsonify(result), 200
 
@@ -317,19 +321,16 @@ def apply_to_drive(drive_id):
     if not drive:
         return jsonify({"error": "Drive not found"}), 404
 
-    # check drive is open and approved
     if drive.status != 'open':
         return jsonify({"error": "This drive is not accepting applications right now"}), 400
 
-    # check deadline
     if drive.application_deadline <= datetime.utcnow():
         return jsonify({"error": "Application deadline has passed"}), 400
 
-    # check if company is blacklisted
     if drive.company.is_blacklisted:
         return jsonify({"error": "This company is not available"}), 400
 
-    # eligibility checks
+    # Eligibility checks
     if student.branch.lower() != drive.eligible_branch.lower():
         return jsonify({
             "error": f"Your branch ({student.branch}) does not match the required branch ({drive.eligible_branch})"
@@ -345,7 +346,7 @@ def apply_to_drive(drive_id):
             "error": f"Your graduation year ({student.year}) does not match the required year ({drive.eligible_year})"
         }), 400
 
-    # duplicate check
+    # Duplicate application check
     existing = Application.query.filter_by(student_id=student.id, drive_id=drive.id).first()
     if existing:
         return jsonify({"error": "You have already applied to this drive"}), 409
@@ -359,7 +360,12 @@ def apply_to_drive(drive_id):
 
     try:
         db.session.commit()
-        return jsonify({"message": "Application submitted successfully", "application_id": new_application.id}), 201
+        # Invalidate drives cache so already_applied flag updates
+        cache.delete('student_drives')
+        return jsonify({
+            "message": "Application submitted successfully",
+            "application_id": new_application.id
+        }), 201
     except Exception:
         db.session.rollback()
         return jsonify({"error": "Failed to submit application"}), 500
@@ -404,7 +410,6 @@ def placement_history():
         return jsonify({"error": "Student profile not found"}), 404
 
     sort_order = request.args.get('sort', 'latest')
-
     query = Application.query.filter_by(student_id=student.id)
 
     if sort_order == 'oldest':
@@ -414,13 +419,7 @@ def placement_history():
 
     applications = query.all()
 
-    # group by status
-    history = {
-        "applied": [],
-        "shortlisted": [],
-        "selected": [],
-        "rejected": []
-    }
+    history = {"applied": [], "shortlisted": [], "selected": [], "rejected": []}
 
     for app in applications:
         drive = app.drive
@@ -435,3 +434,61 @@ def placement_history():
             history[app.status].append(entry)
 
     return jsonify(history), 200
+
+
+# ---------- CSV export ----------
+
+@student_bp.route('/export', methods=['POST'])
+@student_required
+def trigger_export():
+    """
+    Trigger CSV export of the student's placement history.
+    Returns 202 immediately while Celery generates the file in the background.
+    """
+    student = get_current_student()
+    if not student:
+        return jsonify({"error": "Student profile not found"}), 404
+
+    try:
+        from backend.tasks.export import generate_student_csv
+        result = generate_student_csv.delay(student.id)
+        return jsonify({
+            "message": "Export started. Your CSV will be ready shortly.",
+            "task_id": str(result.id) if hasattr(result, 'id') else "sync"
+        }), 202
+    except Exception as e:
+        return jsonify({"error": f"Failed to start export: {str(e)}"}), 500
+
+
+@student_bp.route('/export/download', methods=['GET'])
+@student_required
+def download_export():
+    """
+    Download the most recently generated CSV file for this student.
+    """
+    student = get_current_student()
+    if not student:
+        return jsonify({"error": "Student profile not found"}), 404
+
+    os.makedirs(EXPORTS_FOLDER, exist_ok=True)
+
+    # Find the latest export file for this student
+    prefix = f"student_{student.id}_"
+    files = [
+        f for f in os.listdir(EXPORTS_FOLDER)
+        if f.startswith(prefix) and f.endswith('.csv')
+    ]
+
+    if not files:
+        return jsonify({"error": "No export file found. Please trigger an export first."}), 404
+
+    # Sort by name (includes timestamp) to get the latest
+    files.sort(reverse=True)
+    latest_file = os.path.join(EXPORTS_FOLDER, files[0])
+
+    return send_file(
+        latest_file,
+        mimetype='text/csv',
+        as_attachment=True,
+        download_name=f"placement_history_student_{student.id}.csv"
+    )

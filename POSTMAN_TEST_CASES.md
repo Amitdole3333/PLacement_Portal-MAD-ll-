@@ -1,285 +1,132 @@
-# Postman Test Cases - Student Module
+# Postman Test Cases - Placement Portal
 
-Base URL: http://localhost:5000
+Base URL: `http://localhost:5000`
 
----
+## ⚙️ Postman Environment Setup
+Create a Postman environment with these variables:
+- `base_url` = `http://localhost:5000`
+- `admin_token` = (Auto-filled on admin login)
+- `company_token` = (Auto-filled on company login)
+- `student_token` = (Auto-filled on student login)
 
-## Postman Environment Setup
-
-Create a Postman environment called "Placement Portal" with these variables:
-- base_url = http://localhost:5000
-- student_token = (auto-filled after login)
-
-After login, add this Test script to auto-save token:
-```
+Use this script in the **Tests** tab of your Login requests to auto-save tokens:
+```javascript
 const json = pm.response.json();
-if (json.access_token) {
-    pm.environment.set("student_token", json.access_token);
-}
+if (json.access_token && json.user.role === 'admin') pm.environment.set("admin_token", json.access_token);
+if (json.access_token && json.user.role === 'company') pm.environment.set("company_token", json.access_token);
+if (json.access_token && json.user.role === 'student') pm.environment.set("student_token", json.access_token);
 ```
 
 ---
 
-## 1. Student Registration
+## 1. Authentication
+**Admin Login**
+- `POST /api/auth/login`
+- Body: `{"email": "admin@test.com", "password": "admin"}` (Assuming admin created via `create_admin.py`)
+- Expected: 200 OK + token
 
-POST /api/auth/register/student
-Content-Type: application/json
+**Company Registration**
+- `POST /api/auth/register/company`
+- Body: `{"company_name": "TechCorp", "hr_name": "John", "hr_email": "hr@techcorp.com", "password": "password", "website": "techcorp.com", "description": "Tech firm"}`
+- Expected: 201 Created
 
-Body:
-{
-  "name": "Amit Dole",
-  "email": "amit@test.com",
-  "password": "password123",
-  "branch": "Computer Science",
-  "cgpa": 8.5,
-  "year": 2025,
-  "phone": "9876543210"
-}
-
-Expected: 201 { "message": "Student registered successfully" }
-
-Test Cases:
-- Missing cgpa field -> 400 "Missing required fields"
-- Duplicate email  -> 400 "Email already registered"
-- Valid data       -> 201
+**Student Registration**
+- `POST /api/auth/register/student`
+- Body: `{"name": "Amit Dole", "email": "amit@test.com", "password": "password", "branch": "Computer Science", "cgpa": 8.5, "year": 2025, "phone": "9876543210"}`
+- Expected: 201 Created
 
 ---
 
-## 2. Student Login
+## 2. Admin Module
+*All admin requests require `Authorization: Bearer {{admin_token}}`*
 
-POST /api/auth/login
-Content-Type: application/json
+**Dashboard (Cached for 5 mins)**
+- `GET /api/admin/dashboard`
+- Expected: 200 OK with statistics. *Note: Second request within 5 mins returns instantly from Redis cache.*
 
-Body:
-{
-  "email": "amit@test.com",
-  "password": "password123"
-}
+**Approve Company**
+- `PUT /api/admin/company/1/approve`
+- Expected: 200 OK. *Cache is invalidated.*
 
-Expected: 200 { "access_token": "...", "user": { "role": "student" } }
-
-Test Cases:
-- Wrong password     -> 401 "Invalid credentials"
-- Inactive account   -> 403 "Account is inactive."
-- Non-student role   -> login succeeds but frontend blocks
-- Valid credentials  -> 200 with token
+**Approve Placement Drive**
+- `PUT /api/admin/drive/1/approve`
+- Expected: 200 OK. *Note: Fails with 400 if deadline is in the past.*
 
 ---
 
-## 3. Get Dashboard
+## 3. Company Module
+*All company requests require `Authorization: Bearer {{company_token}}`*
 
-GET /api/student/dashboard
-Authorization: Bearer {{student_token}}
+**Dashboard (Cached for 3 mins)**
+- `GET /api/company/dashboard`
+- Expected: 200 OK. *Note: Second request within 3 mins returns from Redis cache.*
 
-Expected: 200 {
-  "name": "...", "email": "...", "branch": "...",
-  "cgpa": 8.5, "year": 2025, "phone": "...", "resume": null,
-  "total_applications": 0, "shortlisted": 0, "selected": 0, "rejected": 0
-}
+**Create Placement Drive**
+- `POST /api/company/drives`
+- Body: `{"job_title": "SDE", "job_description": "Dev", "eligible_branch": "Computer Science", "minimum_cgpa": 7.0, "eligible_year": 2025, "application_deadline": "2026-12-31"}`
+- Expected: 201 Created. *Dashboard cache is invalidated.*
 
-Test Cases:
-- No token        -> 401
-- Company token   -> 403 Unauthorized
-- Valid token     -> 200 with stats
-
----
-
-## 4. Get Profile
-
-GET /api/student/profile
-Authorization: Bearer {{student_token}}
-
-Expected: 200 { "id": 1, "name": "...", "email": "...", "branch": "...", ... }
+**Update Application Status (Shortlist with Interview Date)**
+- `PUT /api/company/applications/1/status`
+- Body: `{"status": "shortlisted", "interview_date": "2026-08-01"}`
+- Expected: 200 OK
 
 ---
 
-## 5. Update Profile
+## 4. Student Module
+*All student requests require `Authorization: Bearer {{student_token}}`*
 
-PUT /api/student/profile
-Authorization: Bearer {{student_token}}
-Content-Type: application/json
+**View Available Drives (Cached for 3 mins)**
+- `GET /api/student/drives`
+- Expected: 200 OK. *Second request returns from cache. Applying filters (?search=X) bypasses cache.*
 
-Body:
-{
-  "name": "Amit D",
-  "phone": "9876543210",
-  "cgpa": 8.7,
-  "branch": "Computer Science",
-  "year": 2025
-}
-
-Expected: 200 { "message": "Profile updated successfully" }
-
-Test Cases:
-- phone = "abc"      -> 400 "Phone must be 10-15 digits"
-- cgpa = 11          -> 400 "CGPA must be between 0 and 10"
-- branch = ""        -> 400 "Branch cannot be empty"
-- year = 1990        -> 400 "Please enter a valid graduation year"
-- Valid data         -> 200
+**Apply to Drive**
+- `POST /api/student/drives/1/apply`
+- Expected: 201 Created. *Cache invalidated.*
+- *Test Duplicate*: Send again -> Expected: 409 Conflict "You have already applied".
+- *Test Eligibility*: Apply to a drive where CGPA requirement isn't met -> Expected: 400 Bad Request.
 
 ---
 
-## 6. Upload Resume
+## 5. CSV Export (Background Task)
+**Trigger Export**
+- `POST /api/student/export`
+- Auth: Bearer {{student_token}}
+- Expected: 202 Accepted. Returns a task ID. Celery generates the file in `backend/exports/`.
 
-POST /api/student/resume
-Authorization: Bearer {{student_token}}
-Content-Type: multipart/form-data
-
-Form Data Key: resume (type = File), Value = select a .pdf file
-
-Expected: 200 { "message": "Resume uploaded successfully", "filename": "student_1_resume.pdf" }
-
-Test Cases:
-- No file in request          -> 400 "No file part in the request"
-- .jpg file                   -> 400 "Only PDF, DOC, DOCX files are allowed"
-- File > 5MB                  -> 413
-- Valid .pdf                  -> 200
-- Upload second time (replace)-> 200, old file removed
+**Download Export**
+- `GET /api/student/export/download`
+- Auth: Bearer {{student_token}}
+- Expected: 200 OK. File attachment downloaded as `.csv`.
 
 ---
 
-## 7. View Available Drives
-
-GET /api/student/drives
-Authorization: Bearer {{student_token}}
-
-Expected: 200 [ { "id": 1, "company_name": "...", "job_title": "...", "is_eligible": true, ... } ]
-
-With Filters (query params):
-- ?search=software
-- ?branch=Computer Science
-- ?year=2025
-- ?min_cgpa=7.0
-- ?search=tech&branch=Computer Science&year=2025
-
-Test Cases:
-- No auth            -> 401
-- Company token      -> 403
-- Expired deadline   -> drive not shown
-- Blacklisted company-> drive not shown
-- Open valid drive   -> shown with is_eligible flag
+## 6. Monthly Report (Celery Task & Email)
+**Trigger Monthly Report Manually**
+- `POST /api/admin/report/monthly`
+- Auth: Bearer {{admin_token}}
+- Expected: 202 Accepted.
+- *Test*: Check the Celery worker console. It will log the HTML email if SMTP isn't configured, or send it if configured.
 
 ---
 
-## 8. Get Drive Detail
-
-GET /api/student/drives/1
-Authorization: Bearer {{student_token}}
-
-Expected: 200 { "id": 1, ..., "already_applied": false, "is_eligible": true }
-
-Test Cases:
-- Non-existent ID   -> 404 "Drive not found"
-- Drive not open    -> 400 "This drive is not available"
-- Valid ID          -> 200
-
----
-
-## 9. Apply to Drive
-
-POST /api/student/drives/1/apply
-Authorization: Bearer {{student_token}}
-Content-Type: application/json
-Body: {}
-
-Expected: 201 { "message": "Application submitted successfully", "application_id": 1 }
-
-Eligibility Test Cases:
-- Branch mismatch          -> 400 "Your branch (X) does not match the required branch (Y)"
-- CGPA below minimum       -> 400 "Your CGPA (X) is below the minimum required (Y)"
-- Year mismatch            -> 400 "Your graduation year (X) does not match the required year (Y)"
-- Deadline passed          -> 400 "Application deadline has passed"
-- Drive not open           -> 400 "This drive is not accepting applications right now"
-- Company blacklisted      -> 400 "This company is not available"
-- Account inactive         -> 403 "Your account is inactive"
-- All conditions met       -> 201
+## 7. Daily Reminder (Celery Beat Task)
+- **Automatic Execution**: Celery beat runs this at 8:00 AM daily.
+- **Manual Test via Python Shell**:
+  1. `cd backend`
+  2. `python`
+  3. `>>> from backend.app import create_app`
+  4. `>>> from backend.tasks.reminder import send_deadline_reminders`
+  5. `>>> app = create_app()`
+  6. `>>> with app.app_context(): send_deadline_reminders()`
+- Expected: It will find drives expiring in 3 days and print the reminder emails to console (or send them if SMTP is set).
 
 ---
 
-## 10. Duplicate Application Prevention
-
-POST /api/student/drives/1/apply (submit second time)
-Authorization: Bearer {{student_token}}
-
-Expected: 409 { "error": "You have already applied to this drive" }
-
-Steps:
-1. Apply to drive 1 -> 201
-2. Apply to drive 1 again -> 409
-
----
-
-## 11. My Applications
-
-GET /api/student/applications
-Authorization: Bearer {{student_token}}
-
-Expected: 200 [
-  {
-    "application_id": 1,
-    "company_name": "TechCorp",
-    "job_title": "Software Engineer",
-    "applied_at": "2026-07-12 18:00",
-    "status": "applied",
-    "drive_id": 1,
-    "interview_date": null
-  }
-]
-
-Test Cases:
-- No applications           -> []
-- After applying            -> list with one entry
-- After company shortlists  -> interview_date appears (if set)
-
----
-
-## 12. Placement History
-
-GET /api/student/history
-GET /api/student/history?sort=latest
-GET /api/student/history?sort=oldest
-Authorization: Bearer {{student_token}}
-
-Expected: 200 {
-  "applied": [...],
-  "shortlisted": [...],
-  "selected": [...],
-  "rejected": [...]
-}
-
-Test Cases:
-- Empty history     -> all 4 arrays are []
-- After applying    -> entry in applied[]
-- After shortlist   -> entry moves to shortlisted[]
-- After select      -> entry moves to selected[]
-- After reject      -> entry moves to rejected[]
-- sort=oldest       -> older entries first in each array
-
----
-
-## Full End-to-End Flow
-
-1.  POST /api/auth/register/student         <- register
-2.  POST /api/auth/login                    <- login (save token)
-3.  GET  /api/student/dashboard             <- view stats
-4.  GET  /api/student/profile               <- view profile
-5.  PUT  /api/student/profile               <- update profile
-6.  POST /api/student/resume                <- upload resume (multipart)
-7.  GET  /api/student/drives                <- browse drives
-8.  GET  /api/student/drives?search=soft    <- search
-9.  GET  /api/student/drives/1              <- view detail
-10. POST /api/student/drives/1/apply        <- apply
-11. POST /api/student/drives/1/apply        <- duplicate -> 409
-12. GET  /api/student/applications          <- my applications
-13. GET  /api/student/history               <- history
-14. GET  /api/student/history?sort=oldest   <- sorted history
-
--- Company side (to test status updates) --
-15. POST /api/auth/login (company creds)    <- login as company
-16. PUT  /api/company/applications/1/status
-    Body: {"status": "shortlisted", "interview_date": "2026-08-01"}
-17. Switch back to student token
-18. GET  /api/student/applications          <- interview_date now populated
-19. GET  /api/student/history               <- student now in shortlisted[]
-20. PUT  /api/company/applications/1/status Body: {"status": "selected"}
-21. GET  /api/student/history               <- student now in selected[]
+## 8. Caching Verification
+To test if caching works:
+1. Hit `GET /api/admin/dashboard`. Note the time.
+2. Directly modify the database (or add a student).
+3. Hit `GET /api/admin/dashboard` again. The stats will NOT change (they are served from cache).
+4. Hit `PUT /api/admin/company/1/approve` (this invalidates the cache).
+5. Hit `GET /api/admin/dashboard` again. The stats WILL update.

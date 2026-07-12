@@ -1,7 +1,7 @@
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from backend.models import Company, PlacementDrive, Application, Student, User
-from backend.extensions import db
+from backend.extensions import db, cache
 from datetime import datetime
 import functools
 
@@ -36,6 +36,11 @@ def dashboard():
     if not company:
         return jsonify({"error": "Company profile not found"}), 404
 
+    cache_key = f'company_dashboard_{company.id}'
+    cached = cache.get(cache_key)
+    if cached:
+        return jsonify(cached), 200
+
     total_drives = PlacementDrive.query.filter_by(company_id=company.id).count()
 
     # collect all application ids for this company's drives
@@ -46,7 +51,7 @@ def dashboard():
     shortlisted = Application.query.filter(Application.drive_id.in_(drive_ids), Application.status == 'shortlisted').count()
     selected = Application.query.filter(Application.drive_id.in_(drive_ids), Application.status == 'selected').count()
 
-    return jsonify({
+    stats = {
         "company_name": company.company_name,
         "approval_status": company.approval_status,
         "total_drives": total_drives,
@@ -54,7 +59,10 @@ def dashboard():
         "pending_applications": pending,
         "shortlisted": shortlisted,
         "selected": selected
-    }), 200
+    }
+    
+    cache.set(cache_key, stats, timeout=180)
+    return jsonify(stats), 200
 
 
 # ---------- profile ----------
@@ -190,6 +198,8 @@ def create_drive():
 
     db.session.add(new_drive)
     db.session.commit()
+    cache.delete(f'company_dashboard_{company.id}')
+    cache.delete('admin_dashboard')
     return jsonify({"message": "Placement drive created successfully. Pending admin approval.", "id": new_drive.id}), 201
 
 
@@ -288,6 +298,9 @@ def delete_drive(drive_id):
 
     db.session.delete(drive)
     db.session.commit()
+    cache.delete(f'company_dashboard_{company.id}')
+    cache.delete('admin_dashboard')
+    cache.delete('student_drives')
     return jsonify({"message": "Drive deleted successfully"}), 200
 
 
@@ -368,4 +381,7 @@ def update_application_status(app_id):
             return jsonify({"error": "Invalid interview_date format. Use YYYY-MM-DD"}), 400
 
     db.session.commit()
+    cache.delete(f'company_dashboard_{company.id}')
+    cache.delete('admin_dashboard')
+    cache.delete('student_drives') # To clear the already_applied cache if needed
     return jsonify({"message": f"Application status updated to '{new_status}'"}), 200

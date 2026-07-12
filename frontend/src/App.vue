@@ -4,6 +4,7 @@
       <div class="container">
         <a class="navbar-brand" href="#">Placement Portal</a>
         <div class="collapse navbar-collapse" id="navbarNav">
+
           <!-- Admin nav links -->
           <ul class="navbar-nav me-auto" v-if="isAdmin">
             <li class="nav-item">
@@ -49,6 +50,9 @@
             </li>
             <li class="nav-item">
               <router-link class="nav-link" to="/student/profile">Profile</router-link>
+            </li>
+            <li class="nav-item">
+              <router-link class="nav-link" to="/student/export">Export CSV</router-link>
             </li>
           </ul>
 

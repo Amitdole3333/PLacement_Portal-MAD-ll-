@@ -21,8 +21,9 @@ import StudentDrives from '../views/StudentDrives.vue'
 import StudentDriveDetail from '../views/StudentDriveDetail.vue'
 import StudentApplications from '../views/StudentApplications.vue'
 import StudentHistory from '../views/StudentHistory.vue'
+import StudentExport from '../views/StudentExport.vue'
 
-// guard for company-only pages
+// Guard for company-only pages
 function companyGuard(to, from, next) {
   const token = localStorage.getItem('token')
   const role = localStorage.getItem('userRole')
@@ -33,7 +34,7 @@ function companyGuard(to, from, next) {
   }
 }
 
-// guard for student-only pages
+// Guard for student-only pages
 function studentGuard(to, from, next) {
   const token = localStorage.getItem('token')
   const role = localStorage.getItem('userRole')
@@ -73,9 +74,10 @@ const routes = [
   { path: '/student/drives/:driveId', name: 'StudentDriveDetail', component: StudentDriveDetail, beforeEnter: studentGuard },
   { path: '/student/applications', name: 'StudentApplications', component: StudentApplications, beforeEnter: studentGuard },
   { path: '/student/history', name: 'StudentHistory', component: StudentHistory, beforeEnter: studentGuard },
+  { path: '/student/export', name: 'StudentExport', component: StudentExport, beforeEnter: studentGuard },
 
-  // default redirect
-  { path: '/', redirect: '/company/login' }
+  // Default redirect
+  { path: '/', redirect: '/student/login' }
 ]
 
 const router = createRouter({
