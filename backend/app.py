@@ -31,6 +31,21 @@ def create_app(config_class=Config):
         # Make sure exports folder exists
         os.makedirs(app.config.get('EXPORTS_FOLDER', 'exports'), exist_ok=True)
 
+        # Create default admin if it doesn't exist
+        from backend.models.user import User
+        admin = User.query.filter_by(role='admin').first()
+        if not admin:
+            admin_email = app.config.get('ADMIN_EMAIL', 'admin@portal.com')
+            new_admin = User(
+                name="Admin",
+                email=admin_email,
+                role="admin"
+            )
+            new_admin.set_password("admin123")
+            db.session.add(new_admin)
+            db.session.commit()
+            print(f"Default admin created: {admin_email} / admin123")
+
     @app.route('/')
     def index():
         return {"message": "Placement Portal API"}

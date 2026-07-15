@@ -1,0 +1,97 @@
+============================================================
+           DAILY REMINDER REPORT
+============================================================
+
+Generated At :
+15 July 2026 11:38 PM IST
+
+Total Students :
+5
+
+Eligible Students :
+6
+
+Reminders Generated :
+3
+
+Skipped :
+3
+
+------------------------------------------------------------
+
+Reminder #1
+
+Student Name :
+Amit Student
+
+Student Email :
+24f3002763@ds.study.iitm.ac.in
+
+Company :
+Kivox
+
+Job Title :
+Data Engineer
+
+Application Deadline :
+16 July 2026
+
+Status :
+Reminder Generated Successfully
+------------------------------------------------------------
+
+Reminder #2
+
+Student Name :
+Amit Dole
+
+Student Email :
+student@gmail.com
+
+Company :
+Kivox
+
+Job Title :
+Resaerch
+
+Application Deadline :
+16 July 2026
+
+Status :
+Reminder Generated Successfully
+------------------------------------------------------------
+
+Reminder #3
+
+Student Name :
+Amit Student
+
+Student Email :
+24f3002763@ds.study.iitm.ac.in
+
+Company :
+Kivox
+
+Job Title :
+Resaerch
+
+Application Deadline :
+16 July 2026
+
+Status :
+Reminder Generated Successfully
+
+
+============================================================
+SUMMARY
+============================================================
+
+Eligible Students      : 6
+
+Reminders Generated    : 3
+
+Skipped                : 3
+
+Status                 : SUCCESS
+
+============================================================

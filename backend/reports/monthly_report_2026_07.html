@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Monthly Placement Report</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f4f4f4; margin: 0; padding: 0; }
+        .container { max-width: 700px; margin: 30px auto; background: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .header { background-color: #0d6efd; color: white; padding: 24px 32px; }
+        .header h1 { margin: 0; font-size: 22px; }
+        .header p { margin: 6px 0 0; font-size: 13px; opacity: 0.85; }
+        .body { padding: 28px 32px; }
+        .section-title { font-size: 15px; font-weight: bold; color: #495057; margin: 20px 0 10px; border-bottom: 1px solid #dee2e6; padding-bottom: 6px; }
+        .stats-grid { display: flex; flex-wrap: wrap; gap: 14px; }
+        .stat-card { flex: 1 1 180px; background: #f8f9fa; border-radius: 6px; padding: 16px; text-align: center; border-left: 4px solid #0d6efd; }
+        .stat-card.green { border-left-color: #198754; }
+        .stat-card.orange { border-left-color: #fd7e14; }
+        .stat-card.red { border-left-color: #dc3545; }
+        .stat-card.teal { border-left-color: #0dcaf0; }
+        .stat-card.gray { border-left-color: #6c757d; }
+        .stat-value { font-size: 32px; font-weight: bold; color: #212529; margin: 0; }
+        .stat-label { font-size: 12px; color: #6c757d; margin-top: 4px; }
+        .footer { background: #f8f9fa; padding: 16px 32px; font-size: 12px; color: #6c757d; border-top: 1px solid #dee2e6; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { background: #0d6efd; color: white; padding: 10px; text-align: left; font-size: 13px; }
+        td { padding: 10px; border-bottom: 1px solid #dee2e6; font-size: 13px; }
+        tr:last-child td { border-bottom: none; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <!-- Header -->
+    <div class="header">
+        <h1>📊 Monthly Placement Activity Report</h1>
+        <p>Report Period: July 2026 &nbsp;|&nbsp; Generated: 2026-07-15 23:25 UTC</p>
+    </div>
+
+    <div class="body">
+        <!-- Overview -->
+        <div class="section-title">Overview</div>
+        <div class="stats-grid">
+            <div class="stat-card">
+                <p class="stat-value">5</p>
+                <p class="stat-label">Total Students</p>
+            </div>
+            <div class="stat-card teal">
+                <p class="stat-value">5</p>
+                <p class="stat-label">Total Companies</p>
+            </div>
+            <div class="stat-card orange">
+                <p class="stat-value">5</p>
+                <p class="stat-label">Total Drives</p>
+            </div>
+            <div class="stat-card green">
+                <p class="stat-value">5</p>
+                <p class="stat-label">Active Open Drives</p>
+            </div>
+        </div>
+
+        <!-- Applications Summary -->
+        <div class="section-title">Application Summary</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Status</th>
+                    <th>Count</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Total Applications</td>
+                    <td><strong>2</strong></td>
+                </tr>
+                <tr>
+                    <td>Shortlisted</td>
+                    <td>0</td>
+                </tr>
+                <tr>
+                    <td>Selected</td>
+                    <td>2</td>
+                </tr>
+                <tr>
+                    <td>Rejected</td>
+                    <td>0</td>
+                </tr>
+                <tr>
+                    <td>Pending (Applied)</td>
+                    <td>0</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Pending Approvals -->
+        
+    </div>
+
+    <div class="footer">
+        This is an automated report from the Placement Portal system.
+        Please do not reply to this email.
+    </div>
+</div>
+</body>
+</html>
