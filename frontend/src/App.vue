@@ -1,82 +1,64 @@
 <template>
   <div>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+    <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top py-3" v-if="!isLandingPage">
       <div class="container">
-        <a class="navbar-brand" href="#">Placement Portal</a>
-        <div class="collapse navbar-collapse" id="navbarNav">
+        <router-link class="navbar-brand d-flex align-items-center fw-bold text-dark" to="/">
+          <i class="bi bi-box-fill text-primary me-2"></i>
+          Placement Portal
+        </router-link>
 
-          <!-- Admin nav links -->
+        <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#appNav">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="appNav">
+          <!-- Admin nav -->
           <ul class="navbar-nav me-auto" v-if="isAdmin">
-            <li class="nav-item">
-              <router-link class="nav-link" to="/admin/dashboard">Dashboard</router-link>
-            </li>
-            <li class="nav-item">
-              <router-link class="nav-link" to="/admin/companies">Companies</router-link>
-            </li>
-            <li class="nav-item">
-              <router-link class="nav-link" to="/admin/students">Students</router-link>
-            </li>
-            <li class="nav-item">
-              <router-link class="nav-link" to="/admin/drives">Drives</router-link>
-            </li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/admin/dashboard">Dashboard</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/admin/companies">Companies</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/admin/students">Students</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/admin/drives">Drives</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/admin/history">History</router-link></li>
           </ul>
 
-          <!-- Company nav links -->
-          <ul class="navbar-nav me-auto" v-if="isCompany">
-            <li class="nav-item">
-              <router-link class="nav-link" to="/company/dashboard">Dashboard</router-link>
-            </li>
-            <li class="nav-item">
-              <router-link class="nav-link" to="/company/profile">Profile</router-link>
-            </li>
-            <li class="nav-item">
-              <router-link class="nav-link" to="/company/drives">My Drives</router-link>
-            </li>
+          <!-- Company nav -->
+          <ul class="navbar-nav me-auto" v-else-if="isCompany">
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/company/dashboard">Dashboard</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/company/drives">My Drives</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/company/profile">Profile</router-link></li>
           </ul>
 
-          <!-- Student nav links -->
-          <ul class="navbar-nav me-auto" v-if="isStudent">
-            <li class="nav-item">
-              <router-link class="nav-link" to="/student/dashboard">Dashboard</router-link>
-            </li>
-            <li class="nav-item">
-              <router-link class="nav-link" to="/student/drives">Drives</router-link>
-            </li>
-            <li class="nav-item">
-              <router-link class="nav-link" to="/student/applications">My Applications</router-link>
-            </li>
-            <li class="nav-item">
-              <router-link class="nav-link" to="/student/history">History</router-link>
-            </li>
-            <li class="nav-item">
-              <router-link class="nav-link" to="/student/profile">Profile</router-link>
-            </li>
-            <li class="nav-item">
-              <router-link class="nav-link" to="/student/export">Export CSV</router-link>
-            </li>
+          <!-- Student nav -->
+          <ul class="navbar-nav me-auto" v-else-if="isStudent">
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/student/dashboard">Dashboard</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/student/drives">Browse Drives</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/student/applications">My Applications</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/student/profile">Profile</router-link></li>
           </ul>
 
-          <ul class="navbar-nav ms-auto">
+          <!-- Guest nav (not logged in) -->
+          <ul class="navbar-nav me-auto" v-else>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/student/login">Student Login</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/company/login">Company Login</router-link></li>
+            <li class="nav-item"><router-link class="nav-link text-dark fw-medium" to="/admin/login">Admin Login</router-link></li>
+          </ul>
+
+          <!-- Right side: username + logout -->
+          <ul class="navbar-nav ms-auto align-items-center gap-2">
             <li class="nav-item" v-if="isLoggedIn">
-              <span class="nav-link text-light">{{ userName }}</span>
+              <span class="nav-link text-muted small"><i class="bi bi-person-circle me-1"></i>{{ userName }}</span>
             </li>
             <li class="nav-item" v-if="isLoggedIn">
-              <button class="btn btn-link nav-link" @click="logout">Logout</button>
-            </li>
-            <li class="nav-item" v-if="!isLoggedIn">
-              <router-link class="nav-link" to="/admin/login">Admin Login</router-link>
-            </li>
-            <li class="nav-item" v-if="!isLoggedIn">
-              <router-link class="nav-link" to="/company/login">Company Login</router-link>
-            </li>
-            <li class="nav-item" v-if="!isLoggedIn">
-              <router-link class="nav-link" to="/student/login">Student Login</router-link>
+              <button class="btn btn-outline-dark btn-sm rounded-3 px-3" @click="logout">
+                <i class="bi bi-box-arrow-right me-1"></i>Logout
+              </button>
             </li>
           </ul>
         </div>
       </div>
     </nav>
-    <div class="container mt-4">
+
+    <div>
       <router-view></router-view>
     </div>
   </div>
@@ -84,36 +66,60 @@
 
 <script>
 export default {
+  data() {
+    return {
+      // Reactive auth state kept in sync with localStorage.
+      // Plain computed props reading localStorage directly are NOT reactive in Vue 3 Options API.
+      authToken: localStorage.getItem('token') || '',
+      authRole: localStorage.getItem('userRole') || '',
+      authName: localStorage.getItem('userName') || ''
+    }
+  },
   computed: {
     isLoggedIn() {
-      return !!localStorage.getItem('token');
+      return !!this.authToken
     },
     isAdmin() {
-      return localStorage.getItem('userRole') === 'admin';
+      return this.authRole === 'admin'
     },
     isCompany() {
-      return localStorage.getItem('userRole') === 'company';
+      return this.authRole === 'company'
     },
     isStudent() {
-      return localStorage.getItem('userRole') === 'student';
+      return this.authRole === 'student'
     },
     userName() {
-      return localStorage.getItem('userName') || '';
+      return this.authName
+    },
+    // Hide the navbar only on the root landing page
+    isLandingPage() {
+      return this.$route.path === '/'
+    }
+  },
+  watch: {
+    // Re-sync reactive state on every route change.
+    // This ensures the navbar updates immediately after login redirects here.
+    $route() {
+      this.syncAuthState()
     }
   },
   methods: {
+    syncAuthState() {
+      this.authToken = localStorage.getItem('token') || ''
+      this.authRole = localStorage.getItem('userRole') || ''
+      this.authName = localStorage.getItem('userName') || ''
+    },
     logout() {
-      const role = localStorage.getItem('userRole');
-      localStorage.removeItem('token');
-      localStorage.removeItem('userRole');
-      localStorage.removeItem('userName');
-      if (role === 'company') {
-        this.$router.push('/company/login');
-      } else if (role === 'student') {
-        this.$router.push('/student/login');
-      } else {
-        this.$router.push('/admin/login');
-      }
+      // 1. Clear all auth data from localStorage
+      localStorage.removeItem('token')
+      localStorage.removeItem('userRole')
+      localStorage.removeItem('userName')
+      // 2. Immediately update reactive data so navbar re-renders without waiting for route change
+      this.authToken = ''
+      this.authRole = ''
+      this.authName = ''
+      // 3. Use router.replace (not push) so the browser Back button cannot return to the dashboard
+      this.$router.replace('/')
     }
   }
 }

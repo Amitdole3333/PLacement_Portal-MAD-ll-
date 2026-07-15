@@ -1,4 +1,5 @@
 import os
+import json
 import functools
 from flask import Blueprint, jsonify, request, send_file
 from flask_jwt_extended import jwt_required, get_jwt_identity
@@ -10,7 +11,7 @@ from werkzeug.utils import secure_filename
 student_bp = Blueprint('student', __name__, url_prefix='/api/student')
 
 UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'uploads', 'resumes')
-EXPORTS_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'exports')
+EXPORTS_FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'exports')
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx'}
 
 
@@ -21,19 +22,24 @@ def allowed_file(filename):
 # ---------- helper decorator ----------
 
 def student_required(fn):
-    @jwt_required()
     @functools.wraps(fn)
+    @jwt_required()
     def wrapper(*args, **kwargs):
-        current_user = get_jwt_identity()
+        current_user = json.loads(get_jwt_identity())
         if current_user.get('role') != 'student':
             return jsonify({"error": "Unauthorized. Student access only."}), 403
+            
+        student = Student.query.filter_by(user_id=current_user['id']).first()
+        if student and student.is_blacklisted:
+            return jsonify({"error": "Your account has been blacklisted by the Placement Cell. Please contact the administrator."}), 403
+            
         return fn(*args, **kwargs)
     return wrapper
 
 
 def get_current_student():
     """Return the Student row for the logged-in user, or None."""
-    current_user = get_jwt_identity()
+    current_user = json.loads(get_jwt_identity())
     return Student.query.filter_by(user_id=current_user['id']).first()
 
 
@@ -188,12 +194,13 @@ def get_available_drives():
     now = datetime.utcnow()
 
     # Search / filter params — skip cache if filters are active
-    search = request.args.get('search', '').strip().lower()
+    filter_company = request.args.get('company', '').strip().lower()
+    filter_job_title = request.args.get('job_title', '').strip().lower()
     filter_branch = request.args.get('branch', '').strip().lower()
     filter_cgpa = request.args.get('min_cgpa', '').strip()
-    filter_year = request.args.get('year', '').strip()
+    filter_status = request.args.get('status', 'open').strip().lower()
 
-    has_filters = any([search, filter_branch, filter_cgpa, filter_year])
+    has_filters = any([filter_company, filter_job_title, filter_branch, filter_cgpa, filter_status != 'open'])
 
     # Use cache only for the base unfiltered list
     cache_key = 'student_drives'
@@ -202,32 +209,34 @@ def get_available_drives():
         if cached:
             return jsonify(cached), 200
 
-    drives = PlacementDrive.query.filter(
-        PlacementDrive.status == 'open',
-        PlacementDrive.application_deadline > now
-    ).order_by(PlacementDrive.application_deadline.asc()).all()
+    if filter_status in ['open', 'closed']:
+        query = PlacementDrive.query.filter(PlacementDrive.status == filter_status)
+    elif filter_status == 'all':
+        query = PlacementDrive.query.filter(PlacementDrive.status.in_(['open', 'closed']))
+    else:
+        query = PlacementDrive.query.filter(PlacementDrive.status == 'open')
+        
+    drives = query.order_by(PlacementDrive.application_deadline.asc()).all()
 
     result = []
     for d in drives:
         if d.company.is_blacklisted:
             continue
 
-        if search and search not in d.job_title.lower() and search not in d.company.company_name.lower():
+        if filter_company and filter_company not in d.company.company_name.lower():
             continue
 
-        if filter_branch and d.eligible_branch.lower() != filter_branch:
+        if filter_job_title and filter_job_title not in d.job_title.lower():
             continue
+
+        if filter_branch and filter_branch != 'all':
+            # Note: the filter branch logic here expects the drive to allow 'all' OR exactly match
+            if d.eligible_branch.lower() != 'all' and d.eligible_branch.lower() != filter_branch:
+                continue
 
         if filter_cgpa:
             try:
                 if d.minimum_cgpa < float(filter_cgpa):
-                    continue
-            except ValueError:
-                pass
-
-        if filter_year:
-            try:
-                if d.eligible_year != int(filter_year):
                     continue
             except ValueError:
                 pass
@@ -237,9 +246,8 @@ def get_available_drives():
         ).first() is not None
 
         is_eligible = (
-            student.branch.lower() == d.eligible_branch.lower()
+            (d.eligible_branch.lower() == 'all' or student.branch.lower() == d.eligible_branch.lower())
             and student.cgpa >= d.minimum_cgpa
-            and student.year == d.eligible_year
         )
 
         result.append({
@@ -283,9 +291,8 @@ def get_drive_detail(drive_id):
     ).first() is not None
 
     is_eligible = (
-        student.branch.lower() == drive.eligible_branch.lower()
+        (drive.eligible_branch.lower() == 'all' or student.branch.lower() == drive.eligible_branch.lower())
         and student.cgpa >= drive.minimum_cgpa
-        and student.year == drive.eligible_year
     )
 
     return jsonify({
@@ -308,7 +315,7 @@ def get_drive_detail(drive_id):
 @student_bp.route('/drives/<int:drive_id>/apply', methods=['POST'])
 @student_required
 def apply_to_drive(drive_id):
-    current_user = get_jwt_identity()
+    current_user = json.loads(get_jwt_identity())
     user = User.query.get(current_user['id'])
     if not user or not user.is_active:
         return jsonify({"error": "Your account is inactive. Cannot apply."}), 403
@@ -331,7 +338,7 @@ def apply_to_drive(drive_id):
         return jsonify({"error": "This company is not available"}), 400
 
     # Eligibility checks
-    if student.branch.lower() != drive.eligible_branch.lower():
+    if drive.eligible_branch.lower() != 'all' and student.branch.lower() != drive.eligible_branch.lower():
         return jsonify({
             "error": f"Your branch ({student.branch}) does not match the required branch ({drive.eligible_branch})"
         }), 400
@@ -341,15 +348,10 @@ def apply_to_drive(drive_id):
             "error": f"Your CGPA ({student.cgpa}) is below the minimum required ({drive.minimum_cgpa})"
         }), 400
 
-    if student.year != drive.eligible_year:
-        return jsonify({
-            "error": f"Your graduation year ({student.year}) does not match the required year ({drive.eligible_year})"
-        }), 400
-
     # Duplicate application check
     existing = Application.query.filter_by(student_id=student.id, drive_id=drive.id).first()
     if existing:
-        return jsonify({"error": "You have already applied to this drive"}), 409
+        return jsonify({"error": "You have already applied for this placement drive."}), 409
 
     new_application = Application(
         student_id=student.id,

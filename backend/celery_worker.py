@@ -13,7 +13,6 @@ For development without Redis, tasks run synchronously via task_always_eager.
 """
 
 from celery import Celery
-from celery.schedules import crontab
 
 
 def make_celery(app):
@@ -45,14 +44,8 @@ def make_celery(app):
         # Redis not reachable — run all tasks inline so the app still works
         celery.conf.update(task_always_eager=True, task_eager_propagates=True)
 
-    # Periodic task schedule
-    celery.conf.beat_schedule = {
-        # Runs every day at 8:00 AM
-        'daily-deadline-reminder': {
-            'task': 'backend.tasks.reminder.send_deadline_reminders',
-            'schedule': crontab(hour=8, minute=0),
-        },
-    }
+    # Periodic task schedule (removed)
+    celery.conf.beat_schedule = {}
 
     celery.conf.timezone = 'Asia/Kolkata'
 
@@ -66,8 +59,15 @@ def make_celery(app):
     return celery
 
 
+import sys
+
 # This is used when running `celery -A backend.celery_worker.celery ...`
 from backend.app import create_app as _create_app
 
 flask_app = _create_app()
 celery = make_celery(flask_app)
+
+# Windows Celery multiprocessing (prefork) bug fix:
+# Force the pool to 'solo' if running on Windows to prevent "ValueError: not enough values to unpack"
+if sys.platform == 'win32':
+    celery.conf.worker_pool = 'solo'

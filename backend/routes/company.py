@@ -1,3 +1,4 @@
+import json
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from backend.models import Company, PlacementDrive, Application, Student, User
@@ -11,19 +12,24 @@ company_bp = Blueprint('company', __name__, url_prefix='/api/company')
 # ---------- helper decorator ----------
 
 def company_required(fn):
-    @jwt_required()
     @functools.wraps(fn)
+    @jwt_required()
     def wrapper(*args, **kwargs):
-        current_user = get_jwt_identity()
+        current_user = json.loads(get_jwt_identity())
         if current_user.get('role') != 'company':
             return jsonify({"error": "Unauthorized. Company access only."}), 403
+            
+        company = Company.query.filter_by(user_id=current_user['id']).first()
+        if company and company.is_blacklisted:
+            return jsonify({"error": "Your account has been blacklisted by the Placement Cell. Please contact the administrator."}), 403
+            
         return fn(*args, **kwargs)
     return wrapper
 
 
 def get_current_company():
     """Return the Company row for the logged-in user, or None."""
-    current_user = get_jwt_identity()
+    current_user = json.loads(get_jwt_identity())
     return Company.query.filter_by(user_id=current_user['id']).first()
 
 
@@ -166,7 +172,7 @@ def create_drive():
         return jsonify({"error": "Your account has been blacklisted"}), 403
 
     data = request.get_json()
-    required = ['job_title', 'job_description', 'eligible_branch', 'eligible_year', 'application_deadline']
+    required = ['job_title', 'job_description', 'eligible_branch', 'application_deadline']
     for field in required:
         if not data.get(field):
             return jsonify({"error": f"{field} is required"}), 400
@@ -191,7 +197,7 @@ def create_drive():
         job_description=data['job_description'].strip(),
         eligible_branch=data['eligible_branch'].strip(),
         minimum_cgpa=min_cgpa,
-        eligible_year=int(data['eligible_year']),
+        eligible_year=0,
         application_deadline=deadline,
         status='pending'  # admin needs to approve before it goes live
     )
@@ -261,8 +267,7 @@ def update_drive(drive_id):
         except (ValueError, TypeError):
             return jsonify({"error": "minimum_cgpa must be a number"}), 400
 
-    if 'eligible_year' in data:
-        drive.eligible_year = int(data['eligible_year'])
+
 
     if 'application_deadline' in data:
         try:
@@ -292,9 +297,8 @@ def delete_drive(drive_id):
     if not drive:
         return jsonify({"error": "Drive not found"}), 404
 
-    app_count = Application.query.filter_by(drive_id=drive.id).count()
-    if app_count > 0:
-        return jsonify({"error": "Cannot delete a drive that has applications. Close it instead."}), 400
+    # Cascade delete all dependent applications
+    Application.query.filter_by(drive_id=drive.id).delete(synchronize_session=False)
 
     db.session.delete(drive)
     db.session.commit()
@@ -333,6 +337,7 @@ def get_applicants(drive_id):
             "phone": student.phone,
             "resume": student.resume,
             "status": app.status,
+            "interview_date": app.interview_date.strftime('%Y-%m-%d') if app.interview_date else None,
             "applied_at": app.applied_at.strftime('%Y-%m-%d %H:%M')
         })
     return jsonify(result), 200
@@ -359,16 +364,10 @@ def update_application_status(app_id):
     data = request.get_json()
     new_status = data.get('status', '').strip().lower()
 
-    # valid transitions
-    valid_transitions = {
-        'applied': ['shortlisted'],
-        'shortlisted': ['selected', 'rejected']
-    }
-
-    allowed = valid_transitions.get(application.status, [])
+    allowed = ['shortlisted', 'selected', 'rejected']
     if new_status not in allowed:
         return jsonify({
-            "error": f"Invalid status transition. '{application.status}' can only move to: {allowed}"
+            "error": f"Invalid status transition. Allowed statuses are: {allowed}"
         }), 400
 
     application.status = new_status

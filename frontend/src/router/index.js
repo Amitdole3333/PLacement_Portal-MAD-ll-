@@ -4,7 +4,9 @@ import AdminLogin from '../views/AdminLogin.vue'
 import AdminDashboard from '../views/AdminDashboard.vue'
 import CompanyApproval from '../views/CompanyApproval.vue'
 import StudentManagement from '../views/StudentManagement.vue'
+import AdminSearch from '../views/AdminSearch.vue'
 import DriveApproval from '../views/DriveApproval.vue'
+import AdminHistory from '../views/AdminHistory.vue'
 
 import CompanyLogin from '../views/CompanyLogin.vue'
 import CompanyRegister from '../views/CompanyRegister.vue'
@@ -22,36 +24,49 @@ import StudentDriveDetail from '../views/StudentDriveDetail.vue'
 import StudentApplications from '../views/StudentApplications.vue'
 import StudentHistory from '../views/StudentHistory.vue'
 import StudentExport from '../views/StudentExport.vue'
+import LandingPage from '../views/LandingPage.vue'
+
+// Guard for admin-only pages
+function adminGuard() {
+  const token = localStorage.getItem('token')
+  const role = localStorage.getItem('userRole')
+  if (!token || role !== 'admin') {
+    return '/admin/login'
+  }
+}
 
 // Guard for company-only pages
-function companyGuard(to, from, next) {
+function companyGuard() {
   const token = localStorage.getItem('token')
   const role = localStorage.getItem('userRole')
   if (!token || role !== 'company') {
-    next('/company/login')
-  } else {
-    next()
+    return '/company/login'
   }
 }
 
 // Guard for student-only pages
-function studentGuard(to, from, next) {
+function studentGuard() {
   const token = localStorage.getItem('token')
   const role = localStorage.getItem('userRole')
   if (!token || role !== 'student') {
-    next('/student/login')
-  } else {
-    next()
+    return '/student/login'
   }
 }
 
 const routes = [
-  // Admin routes
+  // Landing page
+  { path: '/', name: 'LandingPage', component: LandingPage },
+
+  // Admin public routes
   { path: '/admin/login', name: 'AdminLogin', component: AdminLogin },
-  { path: '/admin/dashboard', name: 'AdminDashboard', component: AdminDashboard },
-  { path: '/admin/companies', name: 'CompanyApproval', component: CompanyApproval },
-  { path: '/admin/students', name: 'StudentManagement', component: StudentManagement },
-  { path: '/admin/drives', name: 'DriveApproval', component: DriveApproval },
+
+  // Admin protected routes (adminGuard added)
+  { path: '/admin/dashboard', name: 'AdminDashboard', component: AdminDashboard, beforeEnter: adminGuard },
+  { path: '/admin/companies', name: 'CompanyApproval', component: CompanyApproval, beforeEnter: adminGuard },
+  { path: '/admin/students', name: 'StudentManagement', component: StudentManagement, beforeEnter: adminGuard },
+  { path: '/admin/search', name: 'AdminSearch', component: AdminSearch, beforeEnter: adminGuard },
+  { path: '/admin/drives', name: 'DriveApproval', component: DriveApproval, beforeEnter: adminGuard },
+  { path: '/admin/history', name: 'AdminHistory', component: AdminHistory, beforeEnter: adminGuard },
 
   // Company public routes
   { path: '/company/login', name: 'CompanyLogin', component: CompanyLogin },
@@ -76,8 +91,8 @@ const routes = [
   { path: '/student/history', name: 'StudentHistory', component: StudentHistory, beforeEnter: studentGuard },
   { path: '/student/export', name: 'StudentExport', component: StudentExport, beforeEnter: studentGuard },
 
-  // Default redirect
-  { path: '/', redirect: '/student/login' }
+  // Catch-all: redirect unknown paths to landing page
+  { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 
 const router = createRouter({

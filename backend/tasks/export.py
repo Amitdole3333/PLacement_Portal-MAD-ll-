@@ -10,11 +10,22 @@ import os
 from datetime import datetime
 from backend.celery_worker import celery
 from backend.models import Student, Application
-from backend.extensions import db
+from backend.extensions import db, mail
+from flask_mail import Message
+from flask import current_app
 
 
-EXPORTS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'exports')
+EXPORTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'exports')
 
+def _send_or_log(subject, recipients, body_html):
+    if current_app.config.get('MAIL_SERVER'):
+        try:
+            msg = Message(subject=subject, recipients=recipients, html=body_html)
+            mail.send(msg)
+        except Exception as e:
+            print(f"[Export Mail] Failed: {e}")
+    else:
+        print(f"\n[Export Mail - CONSOLE ONLY] To: {recipients}\nSubject: {subject}\nBody: {body_html}\n")
 
 @celery.task(name='backend.tasks.export.generate_student_csv')
 def generate_student_csv(student_id):
@@ -55,6 +66,12 @@ def generate_student_csv(student_id):
                     app.applied_at.strftime('%Y-%m-%d'),
                     app.status
                 ])
+                
+        # Send notification to student
+        subject = "Your Placement History Export is Ready"
+        body = f"<p>Hi {student.user.name},</p><p>Your application history export has been successfully generated.</p><p>You can now download it from your dashboard.</p><p>— Placement Cell</p>"
+        _send_or_log(subject, [student.user.email], body)
+
         return filename
     except Exception as e:
         print(f"[CSV Export] Error generating CSV for student {student_id}: {e}")

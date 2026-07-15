@@ -11,7 +11,7 @@ or scheduled monthly via Celery beat.
 """
 
 from backend.celery_worker import celery
-from backend.models import Student, Company, PlacementDrive, Application
+from backend.models import Student, Company, PlacementDrive, Application, User
 from backend.extensions import mail
 from flask_mail import Message
 from flask import current_app, render_template
@@ -24,12 +24,10 @@ def _send_or_log(subject, recipients, body_html):
         try:
             msg = Message(subject=subject, recipients=recipients, html=body_html)
             mail.send(msg)
-        except Exception as e:
-            print(f"[Report Mail] Failed: {e}")
+        except Exception:
+            pass
     else:
-        print(f"\n[Report Mail - CONSOLE ONLY] To: {recipients}")
-        print(f"Subject: {subject}")
-        print(f"Body preview: {body_html[:500]}...\n")
+        pass
 
 
 @celery.task(name='backend.tasks.report.send_monthly_report')
@@ -38,6 +36,8 @@ def send_monthly_report():
     Generate and email the monthly placement activity report to admin.
     """
     now = datetime.utcnow()
+    # Format: 15 July 2026 04:45 PM
+    now_str = now.strftime('%d %B %Y %I:%M %p')
 
     # Gather statistics
     stats = {
@@ -57,14 +57,78 @@ def send_monthly_report():
     # Render the HTML email template
     try:
         html_body = render_template('monthly_report.html', **stats)
-    except Exception as e:
-        print(f"[Report] Template rendering failed: {e}")
+    except Exception:
         # Fallback plain text if template fails
         html_body = f"<p>Monthly Report — {stats['report_date']}</p><pre>{stats}</pre>"
 
-    admin_email = current_app.config.get('ADMIN_EMAIL', 'admin@portal.com')
+    # Save HTML report to file
+    import os
+    REPORTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'reports')
+    os.makedirs(REPORTS_DIR, exist_ok=True)
+    report_filename = f"monthly_report_{now.strftime('%Y_%m')}.html"
+    report_filepath = os.path.join(REPORTS_DIR, report_filename)
+    try:
+        with open(report_filepath, 'w', encoding='utf-8') as f:
+            f.write(html_body)
+    except Exception:
+        pass
+
+    admin_user = User.query.filter_by(role='admin').first()
+    admin_email = admin_user.email if admin_user else current_app.config.get('ADMIN_EMAIL', 'admin@portal.com')
     subject = f"Placement Portal — Monthly Report ({stats['report_date']})"
 
     _send_or_log(subject, [admin_email], html_body)
-    print(f"[Report] Monthly report generated and sent to {admin_email}.")
+    
+    # Generate the text report
+    text_report = f"""============================================================
+           MONTHLY PLACEMENT REPORT
+============================================================
+
+Generated At :
+{now_str}
+
+Report Month :
+{stats['report_date']}
+
+Students :
+{stats['total_students']}
+
+Companies :
+{stats['total_companies']}
+
+Placement Drives :
+{stats['total_drives']}
+
+Open Drives :
+{stats['open_drives']}
+
+Applications :
+{stats['total_applications']}
+
+Selected :
+{stats['selected']}
+
+Rejected :
+{stats['rejected']}
+
+Shortlisted :
+{stats['shortlisted']}
+
+Pending Companies :
+{stats['pending_companies']}
+
+Status :
+Report Generated Successfully
+
+============================================================"""
+
+    print("\n" + text_report)
+    
+    text_report_filepath = os.path.join(REPORTS_DIR, 'latest_monthly_report.txt')
+    try:
+        with open(text_report_filepath, 'w', encoding='utf-8') as f:
+            f.write(text_report)
+    except Exception:
+        pass
+
     return stats

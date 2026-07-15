@@ -1,5 +1,6 @@
 import functools
-from flask import Blueprint, jsonify, request
+import json
+from flask import Blueprint, jsonify, request, send_file
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from backend.models import User, Student, Company, PlacementDrive, Application
 from backend.extensions import db, cache
@@ -11,10 +12,10 @@ admin_bp = Blueprint('admin', __name__, url_prefix='/api/admin')
 # ---------- helper decorator ----------
 
 def admin_required(fn):
-    @jwt_required()
     @functools.wraps(fn)
+    @jwt_required()
     def wrapper(*args, **kwargs):
-        current_user = get_jwt_identity()
+        current_user = json.loads(get_jwt_identity())
         if current_user.get('role') != 'admin':
             return jsonify({"error": "Unauthorized access. Admin role required."}), 403
         return fn(*args, **kwargs)
@@ -184,6 +185,21 @@ def close_drive(id):
     cache.delete('student_drives')
     return jsonify({"message": "Drive closed successfully"}), 200
 
+@admin_bp.route('/drive/<int:id>', methods=['DELETE'])
+@admin_required
+def delete_drive(id):
+    drive = PlacementDrive.query.get(id)
+    if not drive:
+        return jsonify({"error": "Drive not found"}), 404
+        
+    Application.query.filter_by(drive_id=drive.id).delete(synchronize_session=False)
+    db.session.delete(drive)
+    db.session.commit()
+    
+    cache.delete('student_drives')
+    cache.delete('admin_dashboard')
+    return jsonify({"message": "Drive deleted successfully"}), 200
+
 
 # ---------- student management ----------
 
@@ -200,7 +216,8 @@ def get_students():
             "branch": student.branch,
             "cgpa": student.cgpa,
             "year": student.year,
-            "is_active": student.user.is_active
+            "is_active": student.user.is_active,
+            "is_blacklisted": getattr(student, 'is_blacklisted', False)
         })
     return jsonify(result), 200
 
@@ -227,6 +244,95 @@ def activate_student(id):
     db.session.commit()
     return jsonify({"message": "Student activated successfully"}), 200
 
+
+@admin_bp.route('/student/<int:id>/blacklist', methods=['PUT'])
+@admin_required
+def blacklist_student(id):
+    student = Student.query.get(id)
+    if not student:
+        return jsonify({"error": "Student not found"}), 404
+    student.is_blacklisted = True
+    db.session.commit()
+    cache.delete('admin_dashboard')
+    return jsonify({"message": "Student blacklisted successfully"}), 200
+
+
+@admin_bp.route('/student/<int:id>/unblacklist', methods=['PUT'])
+@admin_required
+def unblacklist_student(id):
+    student = Student.query.get(id)
+    if not student:
+        return jsonify({"error": "Student not found"}), 404
+    student.is_blacklisted = False
+    db.session.commit()
+    cache.delete('admin_dashboard')
+    return jsonify({"message": "Student unblacklisted successfully"}), 200
+
+
+@admin_bp.route('/student/<int:id>', methods=['DELETE'])
+@admin_required
+def delete_student(id):
+    student = Student.query.get(id)
+    if not student:
+        return jsonify({"error": "Student not found"}), 404
+        
+    user = student.user
+    # Delete applications
+    Application.query.filter_by(student_id=student.id).delete()
+    db.session.delete(student)
+    if user:
+        db.session.delete(user)
+    db.session.commit()
+    cache.delete('admin_dashboard')
+    return jsonify({"message": "Student deleted successfully"}), 200
+
+
+@admin_bp.route('/company/<int:id>', methods=['DELETE'])
+@admin_required
+def delete_company(id):
+    company = Company.query.get(id)
+    if not company:
+        return jsonify({"error": "Company not found"}), 404
+        
+    user = company.user
+    
+    # Find all drives for this company
+    drives = PlacementDrive.query.filter_by(company_id=company.id).all()
+    drive_ids = [d.id for d in drives]
+    
+    if drive_ids:
+        Application.query.filter(Application.drive_id.in_(drive_ids)).delete(synchronize_session=False)
+        PlacementDrive.query.filter_by(company_id=company.id).delete(synchronize_session=False)
+        
+    db.session.delete(company)
+    if user:
+        db.session.delete(user)
+        
+    db.session.commit()
+    cache.delete('admin_dashboard')
+    cache.delete('student_drives')
+    return jsonify({"message": "Company deleted successfully"}), 200
+
+# ---------- placement history ----------
+
+@admin_bp.route('/history', methods=['GET'])
+@admin_required
+def get_placement_history():
+    applications = Application.query.all()
+    result = []
+    for app in applications:
+        student = app.student
+        drive = app.drive
+        result.append({
+            "id": app.id,
+            "student_name": student.user.name if student and student.user else "Unknown",
+            "student_email": student.user.email if student and student.user else "Unknown",
+            "company_name": drive.company.company_name if drive and drive.company else "Unknown",
+            "job_title": drive.job_title if drive else "Unknown",
+            "status": app.status,
+            "applied_at": app.applied_at.strftime('%Y-%m-%d %H:%M') if app.applied_at else ""
+        })
+    return jsonify(result), 200
 
 # ---------- search ----------
 
@@ -285,3 +391,42 @@ def trigger_monthly_report():
         }), 202
     except Exception as e:
         return jsonify({"error": f"Failed to trigger report: {str(e)}"}), 500
+
+@admin_bp.route('/report/download', methods=['GET'])
+@admin_required
+def download_monthly_report():
+    import os
+    REPORTS_FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'reports')
+    
+    if not os.path.exists(REPORTS_FOLDER):
+        return jsonify({"error": "No reports found."}), 404
+
+    files = [f for f in os.listdir(REPORTS_FOLDER) if f.startswith('monthly_report_') and f.endswith('.html')]
+    if not files:
+        return jsonify({"error": "No reports found."}), 404
+        
+    files.sort(reverse=True)
+    latest_file = os.path.join(REPORTS_FOLDER, files[0])
+    
+    return send_file(
+        latest_file,
+        mimetype='text/html',
+        as_attachment=True,
+        download_name=files[0]
+    )
+
+# ---------- daily reminder (manual trigger) ----------
+
+@admin_bp.route('/reminder/run', methods=['POST'])
+@admin_required
+def trigger_daily_reminder():
+    """
+    Manually trigger the daily reminder task for demonstration.
+    Enqueues the existing send_deadline_reminders Celery task.
+    """
+    try:
+        from backend.tasks.reminder import send_deadline_reminders
+        send_deadline_reminders.delay()
+        return jsonify({"message": "Daily reminder task enqueued successfully."}), 202
+    except Exception as e:
+        return jsonify({"error": f"Failed to enqueue reminder task: {str(e)}"}), 500
