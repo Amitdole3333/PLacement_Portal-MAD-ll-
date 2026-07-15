@@ -15,19 +15,28 @@ from backend.models import Student, Company, PlacementDrive, Application, User
 from backend.extensions import mail
 from flask_mail import Message
 from flask import current_app, render_template
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def _send_or_log(subject, recipients, body_html):
     """Send email or log to console if SMTP not configured."""
-    if current_app.config.get('MAIL_SERVER'):
+    mail_user = current_app.config.get('MAIL_USERNAME', '')
+    is_smtp_configured = (
+        current_app.config.get('MAIL_SERVER')
+        and mail_user
+        and 'your_email' not in mail_user
+        and 'your_gmail' not in mail_user
+    )
+    if is_smtp_configured:
         try:
             msg = Message(subject=subject, recipients=recipients, html=body_html)
             mail.send(msg)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[Report Mail] Failed to send: {e}")
     else:
-        pass
+        print(f"\n[Report Mail - CONSOLE ONLY] To: {recipients}\nSubject: {subject}\n")
 
 
 @celery.task(name='backend.tasks.report.send_monthly_report')
@@ -35,9 +44,9 @@ def send_monthly_report():
     """
     Generate and email the monthly placement activity report to admin.
     """
-    now = datetime.utcnow()
-    # Format: 15 July 2026 04:45 PM
-    now_str = now.strftime('%d %B %Y %I:%M %p')
+    now = datetime.now(IST)
+    # Format: 15 July 2026 11:21 PM IST
+    now_str = now.strftime('%d %B %Y %I:%M %p IST')
 
     # Gather statistics
     stats = {

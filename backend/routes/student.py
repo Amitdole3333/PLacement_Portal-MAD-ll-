@@ -1,7 +1,7 @@
 import os
 import json
 import functools
-from flask import Blueprint, jsonify, request, send_file
+from flask import Blueprint, jsonify, request, send_file, send_from_directory
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from backend.models import Student, User, PlacementDrive, Application, Company
 from backend.extensions import db, cache
@@ -182,6 +182,33 @@ def upload_resume():
     return jsonify({"message": "Resume uploaded successfully", "filename": filename}), 200
 
 
+# ---------- serve resume files (for company viewing) ----------
+
+@student_bp.route('/resume/<path:filename>', methods=['GET'])
+def serve_resume(filename):
+    """
+    Serve a resume file. Requires a valid JWT token (as Bearer header or ?token= query param).
+    Supports query string token because this endpoint is opened via an <a> href in the browser.
+    """
+    from flask_jwt_extended import verify_jwt_in_request
+    # Accept token from Authorization header OR ?token= query param
+    token_qs = request.args.get('token', '')
+    if token_qs:
+        # Temporarily inject into Authorization header so JWT can verify it
+        from flask import g
+        request.environ['HTTP_AUTHORIZATION'] = f'Bearer {token_qs}'
+    try:
+        verify_jwt_in_request()
+    except Exception:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    # Sanitize to prevent path traversal
+    safe_name = os.path.basename(filename)
+    if not os.path.exists(os.path.join(UPLOAD_FOLDER, safe_name)):
+        return jsonify({"error": "Resume not found"}), 404
+    return send_from_directory(UPLOAD_FOLDER, safe_name)
+
+
 # ---------- available placement drives (cached 3 minutes) ----------
 
 @student_bp.route('/drives', methods=['GET'])
@@ -331,7 +358,7 @@ def apply_to_drive(drive_id):
     if drive.status != 'open':
         return jsonify({"error": "This drive is not accepting applications right now"}), 400
 
-    if drive.application_deadline <= datetime.utcnow():
+    if drive.application_deadline < datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0):
         return jsonify({"error": "Application deadline has passed"}), 400
 
     if drive.company.is_blacklisted:

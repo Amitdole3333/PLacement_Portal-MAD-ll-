@@ -11,20 +11,29 @@ If MAIL_SERVER is not configured, logs the email to console instead of sending.
 This means you can test the logic without SMTP credentials.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from backend.celery_worker import celery
 from backend.models import PlacementDrive, Student, Application, User
 from backend.extensions import mail
 from flask_mail import Message
 from flask import current_app
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
 
 def _send_or_log(subject, recipients, body_html):
     """
-    Send an email if MAIL_SERVER is configured, otherwise print to console.
+    Send an email if real SMTP credentials are configured, otherwise print to console.
     This isolates SMTP from business logic completely.
     """
-    if current_app.config.get('MAIL_SERVER'):
+    mail_user = current_app.config.get('MAIL_USERNAME', '')
+    is_smtp_configured = (
+        current_app.config.get('MAIL_SERVER')
+        and mail_user
+        and 'your_email' not in mail_user
+        and 'your_gmail' not in mail_user
+    )
+    if is_smtp_configured:
         try:
             msg = Message(subject=subject, recipients=recipients, html=body_html)
             mail.send(msg)
@@ -43,15 +52,16 @@ def send_deadline_reminders():
     Send reminder emails to students for drives expiring within 3 days.
     """
     import os
-    now = datetime.utcnow()
-    # Format: 15 July 2026 04:45 PM
-    now_str = now.strftime('%d %B %Y %I:%M %p')
-    upcoming = now + timedelta(days=3)
+    now = datetime.now(IST)
+    # Format: 15 July 2026 11:21 PM IST
+    now_str = now.strftime('%d %B %Y %I:%M %p IST')
+    now_utc = datetime.utcnow()        # naive UTC — used for DB queries (SQLite stores UTC)
+    upcoming = now_utc + timedelta(days=3)
 
     # Get open drives with deadlines approaching
     drives = PlacementDrive.query.filter(
         PlacementDrive.status == 'open',
-        PlacementDrive.application_deadline > now,
+        PlacementDrive.application_deadline > now_utc,
         PlacementDrive.application_deadline <= upcoming
     ).all()
 
@@ -65,16 +75,24 @@ def send_deadline_reminders():
     if drives:
         for drive in drives:
             # Find students who are eligible but haven't applied
-            students = Student.query.filter_by(
-                branch=drive.eligible_branch,
-                year=drive.eligible_year
-            ).all()
+            # Handle 'all' branch case — if drive is open to all branches, query all students
+            if drive.eligible_branch.lower() == 'all':
+                students = Student.query.all()
+            else:
+                students = Student.query.filter_by(
+                    branch=drive.eligible_branch
+                ).all()
 
             for student in students:
                 eligible_students_count += 1
                 
                 # skip if not active
                 if not student.user.is_active:
+                    skipped_count += 1
+                    continue
+
+                # skip if blacklisted
+                if getattr(student, 'is_blacklisted', False):
                     skipped_count += 1
                     continue
 
@@ -92,7 +110,7 @@ def send_deadline_reminders():
                     skipped_count += 1
                     continue
 
-                days_left = (drive.application_deadline - now).days + 1
+                days_left = (drive.application_deadline - now_utc).days + 1
                 subject = f"Reminder: {drive.company.company_name} application closing in {days_left} day(s)!"
                 body = f"""
                 <p>Hi {student.user.name},</p>
@@ -105,8 +123,15 @@ def send_deadline_reminders():
                 <p>— Placement Cell</p>
                 """
 
-                # Send email (suppressing normal logs in _send_or_log to avoid messy console)
-                if current_app.config.get('MAIL_SERVER'):
+                # Send email only when real SMTP credentials are configured
+                mail_user = current_app.config.get('MAIL_USERNAME', '')
+                is_smtp_configured = (
+                    current_app.config.get('MAIL_SERVER')
+                    and mail_user
+                    and 'your_email' not in mail_user
+                    and 'your_gmail' not in mail_user
+                )
+                if is_smtp_configured:
                     try:
                         msg = Message(subject=subject, recipients=[student.user.email], html=body)
                         mail.send(msg)

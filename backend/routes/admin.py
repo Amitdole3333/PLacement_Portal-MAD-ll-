@@ -150,7 +150,8 @@ def approve_drive(id):
         return jsonify({"error": "Drive not found"}), 404
 
     from datetime import datetime
-    if drive.application_deadline <= datetime.utcnow():
+    today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    if drive.application_deadline < today_start:
         return jsonify({"error": "Cannot approve a drive whose deadline has already passed"}), 400
 
     drive.status = 'open'

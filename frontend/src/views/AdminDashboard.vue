@@ -159,7 +159,7 @@
  <div @click="downloadReport" style="cursor:pointer;" class="action-card card border shadow-sm text-decoration-none h-100">
  <div class="card-body p-4 text-center">
  <div class="action-icon bg-primary text-white mx-auto mb-3 p-3 d-inline-flex align-items-center justify-content-center"><i class="bi bi-download fs-4"></i></div>
- <div class="fw-semibold text-dark small">Monthly Report</div>
+ <div class="fw-semibold text-dark small">Download Report</div>
  <div class="text-muted" style="font-size: 0.8rem;">Download the latest report</div>
  </div>
  </div>
@@ -201,14 +201,6 @@ export default {
  }
  } finally {
  this.loading = false
- }
- },
- async generateReport() {
- try {
- const response = await apiClient.post('/admin/report/monthly')
- alert(response.data.message)
- } catch (error) {
- alert(error.response?.data?.error || 'Failed to generate report')
  }
  },
  async downloadReport() {

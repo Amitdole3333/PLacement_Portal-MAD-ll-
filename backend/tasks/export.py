@@ -18,7 +18,14 @@ from flask import current_app
 EXPORTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'exports')
 
 def _send_or_log(subject, recipients, body_html):
-    if current_app.config.get('MAIL_SERVER'):
+    mail_user = current_app.config.get('MAIL_USERNAME', '')
+    is_smtp_configured = (
+        current_app.config.get('MAIL_SERVER')
+        and mail_user
+        and 'your_email' not in mail_user
+        and 'your_gmail' not in mail_user
+    )
+    if is_smtp_configured:
         try:
             msg = Message(subject=subject, recipients=recipients, html=body_html)
             mail.send(msg)

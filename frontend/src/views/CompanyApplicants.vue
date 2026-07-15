@@ -68,11 +68,11 @@
  <!-- Phone -->
  <td class="small">{{ app.phone || '—' }}</td>
 
- <!-- Resume -->
+ <!-- Resume — uses the authenticated API endpoint -->
  <td>
  <a
  v-if="app.resume"
- :href="'http://localhost:5000/uploads/resumes/' + app.resume"
+ :href="getResumeUrl(app.resume)"
  target="_blank"
  class="btn btn-sm btn-outline-primary px-3"
  >
@@ -159,6 +159,11 @@ export default {
  this.loading = false;
  }
  },
+ getResumeUrl(filename) {
+ // Use the authenticated API endpoint; pass token as query param since this is an <a> href (not axios)
+ const token = localStorage.getItem('token');
+ return `http://localhost:5000/api/student/resume/${encodeURIComponent(filename)}?token=${encodeURIComponent(token || '')}`;
+ },
  getValidTransitions() {
  return ['shortlisted', 'selected', 'rejected'];
  },
@@ -169,7 +174,6 @@ export default {
  if (newStatus === 'shortlisted') {
  const date = prompt('Enter interview date (YYYY-MM-DD):');
  if (!date) {
- app.status = app.status;
  return;
  }
  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -185,7 +189,7 @@ export default {
  if (payload.interview_date) {
  app.interview_date = payload.interview_date;
  }
- this.showMessage(`Application status updated to"${newStatus}"`, 'alert-success');
+ this.showMessage(`Application status updated to "${newStatus}"`, 'alert-success');
  } catch (error) {
  this.showMessage(error.response?.data?.error || 'Failed to update status.', 'alert-danger');
  }
@@ -204,7 +208,6 @@ export default {
  formatDate(datetimeStr) {
  if (!datetimeStr) return '—';
  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
- // Handles both"2026-07-14 12:51" and ISO strings
  const d = new Date(datetimeStr.replace(' ', 'T'));
  if (isNaN(d)) return datetimeStr;
  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;

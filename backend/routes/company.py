@@ -1,5 +1,6 @@
 import json
-from flask import Blueprint, jsonify, request
+import os
+from flask import Blueprint, jsonify, request, send_from_directory
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from backend.models import Company, PlacementDrive, Application, Student, User
 from backend.extensions import db, cache
@@ -177,13 +178,14 @@ def create_drive():
         if not data.get(field):
             return jsonify({"error": f"{field} is required"}), 400
 
-    # deadline must be in the future
+    # deadline must be in the future (compare dates only to avoid timezone issues)
     try:
         deadline = datetime.strptime(data['application_deadline'], '%Y-%m-%d')
     except ValueError:
         return jsonify({"error": "Invalid date format. Use YYYY-MM-DD"}), 400
 
-    if deadline <= datetime.utcnow():
+    today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    if deadline < today_start:
         return jsonify({"error": "Application deadline must be in the future"}), 400
 
     try:
@@ -191,13 +193,19 @@ def create_drive():
     except (ValueError, TypeError):
         return jsonify({"error": "minimum_cgpa must be a number"}), 400
 
+    # eligible_year: accept from payload (0 means all years)
+    try:
+        eligible_year = int(data.get('eligible_year', 0))
+    except (ValueError, TypeError):
+        eligible_year = 0
+
     new_drive = PlacementDrive(
         company_id=company.id,
         job_title=data['job_title'].strip(),
         job_description=data['job_description'].strip(),
         eligible_branch=data['eligible_branch'].strip(),
         minimum_cgpa=min_cgpa,
-        eligible_year=0,
+        eligible_year=eligible_year,
         application_deadline=deadline,
         status='pending'  # admin needs to approve before it goes live
     )
@@ -274,7 +282,8 @@ def update_drive(drive_id):
             deadline = datetime.strptime(data['application_deadline'], '%Y-%m-%d')
         except ValueError:
             return jsonify({"error": "Invalid date format. Use YYYY-MM-DD"}), 400
-        if deadline <= datetime.utcnow():
+        today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        if deadline < today_start:
             return jsonify({"error": "Application deadline must be in the future"}), 400
         drive.application_deadline = deadline
 
