@@ -39,9 +39,7 @@
  <li class="mb-2">
  <strong>Min CGPA:</strong> {{ drive.minimum_cgpa }}
  </li>
- <li class="mb-2">
- <strong>Graduation Year:</strong> {{ drive.eligible_year }}
- </li>
+
  <li>
  <strong>Deadline:</strong>
  <span class="text-danger">{{ drive.application_deadline }}</span>

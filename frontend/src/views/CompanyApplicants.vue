@@ -180,6 +180,11 @@ export default {
  this.showMessage('Invalid date format. Please use YYYY-MM-DD', 'alert-danger');
  return;
  }
+ const today = new Date().toISOString().split('T')[0];
+ if (date < today) {
+ this.showMessage('Interview date cannot be in the past.', 'alert-danger');
+ return;
+ }
  payload.interview_date = date;
  }
 

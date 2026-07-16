@@ -83,6 +83,8 @@ def send_deadline_reminders():
                     branch=drive.eligible_branch
                 ).all()
 
+            students_reminded = []
+            
             for student in students:
                 eligible_students_count += 1
                 
@@ -138,62 +140,69 @@ def send_deadline_reminders():
                     except Exception:
                         pass
                 
-                deadline_str = drive.application_deadline.strftime('%d %B %Y')
                 reminders_generated += 1
+                students_reminded.append(student)
+
+            if students_reminded:
+                deadline_str = drive.application_deadline.strftime('%d %B %Y')
                 
-                block = f"""Reminder #{reminders_generated}
+                drive_block = f"""Company: {drive.company.company_name}
 
-Student Name :
-{student.user.name}
+Job Title: {drive.job_title}
 
-Student Email :
-{student.user.email}
+Application Deadline: {deadline_str}
 
-Company :
-{drive.company.company_name}
+------------------------------------------------------------"""
+                
+                for s in students_reminded:
+                    student_block = f"""
+Student Name: {s.user.name}
 
-Job Title :
-{drive.job_title}
+Student Email: {s.user.email}
 
-Application Deadline :
-{deadline_str}
+Status:
+Reminder Generated Successfully
 
-Status :
-Reminder Generated Successfully"""
-                reminders_blocks.append(block)
+------------------------------------------------------------"""
+                    drive_block += student_block
+                    
+                reminders_blocks.append(drive_block.strip())
 
-    report = []
-    report.append("============================================================")
-    report.append("           DAILY REMINDER REPORT")
-    report.append("============================================================\n")
-    
-    report.append("Generated At :")
-    report.append(now_str + "\n")
-    report.append("Total Students :")
-    report.append(f"{total_students_count}\n")
-    report.append("Eligible Students :")
-    report.append(f"{eligible_students_count}\n")
-    report.append("Reminders Generated :")
-    report.append(f"{reminders_generated}\n")
-    report.append("Skipped :")
-    report.append(f"{skipped_count}\n")
-    
-    if reminders_blocks:
-        report.append("------------------------------------------------------------\n")
-        report.append("\n------------------------------------------------------------\n\n".join(reminders_blocks))
-        report.append("\n")
+    if reminders_generated == 0:
+        final_report = f"""============================================================
 
-    report.append("============================================================")
-    report.append("SUMMARY")
-    report.append("============================================================\n")
-    
-    report.append(f"Eligible Students      : {eligible_students_count}\n")
-    report.append(f"Reminders Generated    : {reminders_generated}\n")
-    report.append(f"Skipped                : {skipped_count}\n")
-    report.append("Status                 : SUCCESS\n")
-    report.append("============================================================")
+TODAY'S DAILY REMINDER REPORT
 
-    final_report = "\n".join(report)
+Generated At:
+{now_str}
+
+No reminders were generated today.
+
+============================================================"""
+    else:
+        blocks_str = "\n\n".join(reminders_blocks)
+        final_report = f"""============================================================
+TODAY'S DAILY REMINDER REPORT
+============================================================
+
+Generated At:
+{now_str}
+
+------------------------------------------------------------
+
+{blocks_str}
+
+============================================================
+FINAL STATUS
+============================================================
+
+Reminder task completed successfully.
+
+Generated At:
+{now_str}
+
+============================================================"""
+        
     print("\n" + final_report)
     
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

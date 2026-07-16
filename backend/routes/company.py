@@ -384,7 +384,11 @@ def update_application_status(app_id):
     # allow setting interview_date when shortlisting
     if new_status == 'shortlisted' and data.get('interview_date'):
         try:
-            application.interview_date = datetime.strptime(data['interview_date'], '%Y-%m-%d')
+            interview_dt = datetime.strptime(data['interview_date'], '%Y-%m-%d')
+            today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+            if interview_dt < today_start:
+                return jsonify({"error": "Interview date cannot be in the past"}), 400
+            application.interview_date = interview_dt
         except ValueError:
             return jsonify({"error": "Invalid interview_date format. Use YYYY-MM-DD"}), 400
 

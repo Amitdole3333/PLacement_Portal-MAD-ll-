@@ -1,5 +1,5 @@
 from backend.models import User, Student, Company
-from backend.extensions import db
+from backend.extensions import db, cache
 
 def register_student(data):
     if User.query.filter_by(email=data.get('email')).first():
@@ -52,6 +52,7 @@ def register_company(data):
         )
         db.session.add(new_company)
         db.session.commit()
+        cache.delete('admin_dashboard')
         return {"message": "Company registered successfully. Pending approval."}, 201
     except Exception as e:
         db.session.rollback()

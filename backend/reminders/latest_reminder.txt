@@ -1,97 +1,43 @@
 ============================================================
-           DAILY REMINDER REPORT
+TODAY'S DAILY REMINDER REPORT
 ============================================================
 
-Generated At :
-15 July 2026 11:38 PM IST
-
-Total Students :
-5
-
-Eligible Students :
-6
-
-Reminders Generated :
-3
-
-Skipped :
-3
+Generated At:
+16 July 2026 04:29 PM IST
 
 ------------------------------------------------------------
 
-Reminder #1
+Company: resdtfg
 
-Student Name :
-Amit Student
+Job Title: easdfghj
 
-Student Email :
-24f3002763@ds.study.iitm.ac.in
+Application Deadline: 17 July 2026
 
-Company :
-Kivox
+------------------------------------------------------------
+Student Name: Amit Dole
 
-Job Title :
-Data Engineer
+Student Email: student@gmail.com
 
-Application Deadline :
-16 July 2026
-
-Status :
+Status:
 Reminder Generated Successfully
+
+------------------------------------------------------------
+Student Name: Amit Student
+
+Student Email: 24f3002763@ds.study.iitm.ac.in
+
+Status:
+Reminder Generated Successfully
+
 ------------------------------------------------------------
 
-Reminder #2
-
-Student Name :
-Amit Dole
-
-Student Email :
-student@gmail.com
-
-Company :
-Kivox
-
-Job Title :
-Resaerch
-
-Application Deadline :
-16 July 2026
-
-Status :
-Reminder Generated Successfully
-------------------------------------------------------------
-
-Reminder #3
-
-Student Name :
-Amit Student
-
-Student Email :
-24f3002763@ds.study.iitm.ac.in
-
-Company :
-Kivox
-
-Job Title :
-Resaerch
-
-Application Deadline :
-16 July 2026
-
-Status :
-Reminder Generated Successfully
-
-
 ============================================================
-SUMMARY
+FINAL STATUS
 ============================================================
 
-Eligible Students      : 6
+Reminder task completed successfully.
 
-Reminders Generated    : 3
-
-Skipped                : 3
-
-Status                 : SUCCESS
+Generated At:
+16 July 2026 04:29 PM IST
 
 ============================================================

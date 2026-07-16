@@ -397,23 +397,43 @@ def trigger_monthly_report():
 @admin_required
 def download_monthly_report():
     import os
-    REPORTS_FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'reports')
-    
-    if not os.path.exists(REPORTS_FOLDER):
-        return jsonify({"error": "No reports found."}), 404
+    from datetime import datetime
+    from flask import render_template
+    from backend.models import Student, Company, PlacementDrive, Application
 
-    files = [f for f in os.listdir(REPORTS_FOLDER) if f.startswith('monthly_report_') and f.endswith('.html')]
-    if not files:
-        return jsonify({"error": "No reports found."}), 404
-        
-    files.sort(reverse=True)
-    latest_file = os.path.join(REPORTS_FOLDER, files[0])
+    now = datetime.utcnow()
+    stats = {
+        'total_students': Student.query.count(),
+        'total_companies': Company.query.count(),
+        'total_drives': PlacementDrive.query.count(),
+        'open_drives': PlacementDrive.query.filter_by(status='open').count(),
+        'total_applications': Application.query.count(),
+        'shortlisted': Application.query.filter_by(status='shortlisted').count(),
+        'selected': Application.query.filter_by(status='selected').count(),
+        'rejected': Application.query.filter_by(status='rejected').count(),
+        'pending_companies': Company.query.filter_by(approval_status='pending').count(),
+        'report_date': now.strftime('%B %Y'),
+        'generated_at': now.strftime('%Y-%m-%d %H:%M UTC'),
+    }
+
+    try:
+        html_body = render_template('monthly_report.html', **stats)
+    except Exception:
+        html_body = f"<p>Monthly Report — {stats['report_date']}</p><pre>{stats}</pre>"
+
+    REPORTS_FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'reports')
+    os.makedirs(REPORTS_FOLDER, exist_ok=True)
+    report_filename = f"monthly_report_{now.strftime('%Y_%m')}.html"
+    latest_file = os.path.join(REPORTS_FOLDER, report_filename)
     
+    with open(latest_file, 'w', encoding='utf-8') as f:
+        f.write(html_body)
+
     return send_file(
         latest_file,
         mimetype='text/html',
         as_attachment=True,
-        download_name=files[0]
+        download_name=report_filename
     )
 
 # ---------- daily reminder (manual trigger) ----------
